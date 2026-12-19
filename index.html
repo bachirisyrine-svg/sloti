@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sloti</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{font-family:'Plus Jakarta Sans','Cairo',system-ui,sans-serif;background:#f6f5f1;color:#1c1b19}
+html[dir=rtl] body{font-family:'Cairo','Plus Jakarta Sans',system-ui,sans-serif}
+.card{background:#fff;border-radius:1rem;padding:1.25rem;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.inp{width:100%;border:1px solid #d6d3cc;border-radius:.6rem;padding:.55rem .75rem;background:#fff}
+.inp:focus,button:focus-visible{outline:2px solid #1c1b19;outline-offset:1px}
+.btn{border-radius:.6rem;padding:.55rem 1rem;font-weight:700;background:#1c1b19;color:#fff}
+.btn2{border-radius:.6rem;padding:.5rem .9rem;font-weight:600;border:1px solid #d6d3cc;background:#fff}
+.slot{border:1px solid #d6d3cc;border-radius:.5rem;padding:.45rem 0;font-weight:600;background:#fff}
+.slot.on{background:#1c1b19;color:#fff;border-color:#1c1b19}
+.slot:disabled{background:#eee;color:#aaa;text-decoration:line-through;cursor:not-allowed}
+h2{font-weight:800;font-size:1.05rem;margin-bottom:.75rem}
+label.l{display:block;font-size:.8rem;font-weight:600;margin:.6rem 0 .25rem;color:#57534e}
+</style>
+</head>
+<body>
+<div class="max-w-3xl mx-auto p-4 space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div id="brand" class="text-xl font-extrabold tracking-tight">Sloti</div>
+    <div class="flex gap-2 flex-wrap">
+      <span id="langSw" class="flex gap-1"></span>
+      <span id="curSw" class="flex gap-1"></span>
+    </div>
+  </div>
+  <div id="admin" class="space-y-5"></div>
+  <div id="client" class="space-y-4"></div>
+</div>
+<div id="modal"></div>
+<div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-black text-white px-4 py-2 rounded-lg text-sm hidden"></div>
+
+<script>
+const ACTIVATION_SALT="SLOTI_2026_SECRET", WA_SLOTI="212718867635";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,8);
+const jget=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const enc=s=>{let r='';new TextEncoder().encode(s).forEach(x=>r+=String.fromCharCode(x));return btoa(r)};
+const dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
+
+/* ---------- Presets ---------- */
+const P={
+ salon:{icon:'💅',colors:['#be185d','#f97316'],mode:'booking',name:'Salon Belle Étoile',cat:'Salon de beauté',addr:'12 Rue Hassan II, Nador',cancel:24,dep:20,items:[['Coupe & brushing',150],['Manucure',100],['Soin du visage',250],['Coloration',400]]},
+ barber:{icon:'💈',colors:['#0f172a','#2563eb'],mode:'booking',name:'Barber Club',cat:'Barber shop',addr:'Avenue Mohammed V, Nador',cancel:12,dep:15,items:[['Coupe homme',50],['Barbe',30],['Coupe + barbe',70],['Soin rasage',60]]},
+ clinic:{icon:'🩺',colors:['#0f766e','#06b6d4'],mode:'booking',name:'Cabinet Al Shifa',cat:'Cabinet / Clinique',addr:'Rue Al Massira, Nador',cancel:48,dep:30,items:[['Consultation',200],['Contrôle',150],['Détartrage',300],['Certificat médical',100]]},
+ snack:{icon:'🍔',colors:['#dc2626','#f59e0b'],mode:'order',name:'Snack Chez Karim',cat:'Snack',addr:'Boulevard Youssef Ibn Tachfine, Nador',cancel:1,dep:10,items:[['Tacos',35],['Burger',30],['Pizza',45],['Sandwich',20],['Boisson',8]]},
+ shop:{icon:'🛒',colors:['#15803d','#84cc16'],mode:'order',name:'Superette El Baraka',cat:'Superette',addr:'Quartier Atlas, Nador',cancel:2,dep:0,items:[['Lait 1L',8],['Pain',2],['Huile 1L',20],['Sucre 1kg',9],['Eau 1.5L',6],['Œufs x12',22]]}
+};
+const PNAMES={salon:'💅 Salon',barber:'💈 Barber',clinic:'🩺 Cabinet',snack:'🍔 Snack',shop:'🛒 Superette'};
+const mk=(k,wa)=>{const p=P[k];return{preset:k,icon:p.icon,colors:p.colors,mode:p.mode,name:p.name,cat:p.cat,addr:p.addr,cancel:p.cancel,dep:p.dep,wa:wa||'212600000000',items:p.items.map(([n,pr])=>({id:uid(),n,p:pr}))}};
+
+/* ---------- Currency ---------- */
+const RATES={MAD:1,EUR:.092,USD:.1}, SYM={MAD:'MAD',EUR:'€',USD:'$'};
+const fmt=v=>{const x=v*RATES[cur];return x.toLocaleString(lang==='ar'?'ar-MA-u-nu-latn':lang,{minimumFractionDigits:x%1?2:0,maximumFractionDigits:2})+' '+SYM[cur]};
+
+/* ---------- i18n ---------- */
+const T={
+fr:{cfg:'Configuration',presets:'Types de commerce',name:'Nom du commerce',cat:'Catégorie',addr:'Adresse',wa:'WhatsApp du commerce (ex : 2126…)',mode:'Mode',booking:'Réservation',order:'Commande',cancelH:'Délai d’annulation gratuite (h)',dep:'Acompte (%)',items:'Services / produits',itemName:'Nom',price:'Prix (MAD)',add:'Ajouter',del:'Supprimer',copy:'Copier le lien client',copied:'Lien client copié',logo:'Logo',dl:'Télécharger le PNG',list:'Réservations et commandes',none:'Aucune réservation pour le moment.',cancel:'Annuler',clear:'Tout effacer',sure:'Tout effacer ? Les créneaux seront libérés.',trial:'Essai gratuit',left:'jours restants sur 7',pro:'Sloti Pro activé',upgrade:'Passer à Pro sur WhatsApp',haveCode:'J’ai un code',ended:'Votre essai gratuit est terminé',endedTxt:'Activez Sloti Pro pour continuer à gérer vos réservations.',code:'Code d’activation',activate:'Activer',bad:'Code invalide',close:'Fermer',yourName:'Votre nom',phone:'Téléphone',service:'Service',date:'Date',slots:'Créneaux',taken:'Créneau déjà pris',cart:'Votre panier',total:'Total',reception:'Réception',pickup:'Retrait',delivery:'Livraison',notes:'Notes',policy:'Règle anti no-show',free:'Annulation gratuite jusqu’à',before:'h avant',deposit:'Acompte à régler',bookBtn:'Confirmer la réservation',orderBtn:'Envoyer la commande',fill:'Complétez les champs requis (nom, téléphone, choix, date et créneau).',cartEmpty:'Ajoutez au moins un article.',done:'Enregistré — ouverture de WhatsApp…',wasCancel:'Annulé, créneau libéré',
+ msg:o=>`Bonjour ${o.shop},\n${o.mode==='booking'?'Réservation':'Commande'} de ${o.cust} (${o.phone})\n${o.lines}\n${o.mode==='booking'?`Le ${o.date} à ${o.time}`:`Réception : ${o.rec}`}\nTotal : ${o.total}\nAcompte (${o.dep}%) : ${o.depv}\nAnnulation gratuite jusqu’à ${o.h}h avant.${o.notes?'\nNotes : '+o.notes:''}`},
+en:{cfg:'Settings',presets:'Business type',name:'Business name',cat:'Category',addr:'Address',wa:'Business WhatsApp (e.g. 2126…)',mode:'Mode',booking:'Booking',order:'Order',cancelH:'Free cancellation window (h)',dep:'Deposit (%)',items:'Services / products',itemName:'Name',price:'Price (MAD)',add:'Add',del:'Remove',copy:'Copy client link',copied:'Client link copied',logo:'Logo',dl:'Download PNG',list:'Bookings and orders',none:'No bookings yet.',cancel:'Cancel',clear:'Clear all',sure:'Clear everything? Slots will be freed.',trial:'Free trial',left:'days left out of 7',pro:'Sloti Pro active',upgrade:'Upgrade to Pro on WhatsApp',haveCode:'I have a code',ended:'Your free trial has ended',endedTxt:'Activate Sloti Pro to keep managing your bookings.',code:'Activation code',activate:'Activate',bad:'Invalid code',close:'Close',yourName:'Your name',phone:'Phone',service:'Service',date:'Date',slots:'Time slots',taken:'Slot already taken',cart:'Your cart',total:'Total',reception:'Receiving',pickup:'Pickup',delivery:'Delivery',notes:'Notes',policy:'No-show policy',free:'Free cancellation until',before:'h before',deposit:'Deposit due',bookBtn:'Confirm booking',orderBtn:'Send order',fill:'Fill in the required fields (name, phone, choice, date and slot).',cartEmpty:'Add at least one item.',done:'Saved — opening WhatsApp…',wasCancel:'Cancelled, slot freed',
+ msg:o=>`Hello ${o.shop},\n${o.mode==='booking'?'Booking':'Order'} from ${o.cust} (${o.phone})\n${o.lines}\n${o.mode==='booking'?`On ${o.date} at ${o.time}`:`Receiving: ${o.rec}`}\nTotal: ${o.total}\nDeposit (${o.dep}%): ${o.depv}\nFree cancellation until ${o.h}h before.${o.notes?'\nNotes: '+o.notes:''}`},
+ar:{cfg:'الإعدادات',presets:'نوع النشاط',name:'اسم المحل',cat:'الفئة',addr:'العنوان',wa:'واتساب المحل (مثال: 2126…)',mode:'النمط',booking:'حجز',order:'طلب',cancelH:'مهلة الإلغاء المجاني (ساعة)',dep:'العربون (%)',items:'الخدمات / المنتجات',itemName:'الاسم',price:'السعر (درهم)',add:'إضافة',del:'حذف',copy:'نسخ رابط الزبون',copied:'تم نسخ رابط الزبون',logo:'الشعار',dl:'تحميل PNG',list:'الحجوزات والطلبات',none:'لا توجد حجوزات بعد.',cancel:'إلغاء',clear:'مسح الكل',sure:'مسح كل شيء؟ سيتم تحرير المواعيد.',trial:'تجربة مجانية',left:'أيام متبقية من 7',pro:'تم تفعيل Sloti Pro',upgrade:'الترقية إلى Pro عبر واتساب',haveCode:'لدي رمز',ended:'انتهت تجربتك المجانية',endedTxt:'فعّل Sloti Pro لمواصلة إدارة حجوزاتك.',code:'رمز التفعيل',activate:'تفعيل',bad:'رمز غير صالح',close:'إغلاق',yourName:'اسمك',phone:'الهاتف',service:'الخدمة',date:'التاريخ',slots:'المواعيد',taken:'الموعد محجوز',cart:'سلتك',total:'المجموع',reception:'الاستلام',pickup:'استلام من المحل',delivery:'توصيل',notes:'ملاحظات',policy:'سياسة عدم الحضور',free:'إلغاء مجاني حتى',before:'ساعة قبل',deposit:'العربون المطلوب',bookBtn:'تأكيد الحجز',orderBtn:'إرسال الطلب',fill:'أكمل الحقول المطلوبة (الاسم، الهاتف، الاختيار، التاريخ والموعد).',cartEmpty:'أضف منتجًا واحدًا على الأقل.',done:'تم الحفظ — جارٍ فتح واتساب…',wasCancel:'تم الإلغاء وتحرير الموعد',
+ msg:o=>`مرحبا ${o.shop}،\n${o.mode==='booking'?'حجز':'طلب'} من ${o.cust} (${o.phone})\n${o.lines}\n${o.mode==='booking'?`بتاريخ ${o.date} على الساعة ${o.time}`:`الاستلام: ${o.rec}`}\nالمجموع: ${o.total}\nالعربون (${o.dep}%): ${o.depv}\nإلغاء مجاني حتى ${o.h} ساعة قبل الموعد.${o.notes?'\nملاحظات: '+o.notes:''}`}
+};
+const t=k=>(T[lang]&&T[lang][k])??T.fr[k];
+
+/* ---------- State ---------- */
+const qs=new URLSearchParams(location.search);
+const CLIENT=qs.get('mode')==='client';
+let lang=localStorage.getItem('sloti_lang')||'fr', cur=localStorage.getItem('sloti_cur')||'MAD';
+let config=null;
+if(CLIENT){try{config=JSON.parse(dec(qs.get('data')||''))}catch(e){}}
+if(!config) config=jget('sloti_config',null)||mk('salon');
+let bookings=jget('sloti_bookings',[]);
+let S={sel:null,qty:{},date:'',time:'',cust:'',phone:'',notes:'',rec:'pickup'};
+let modalOpen=false;
+if(!localStorage.getItem('sloti_trial_start')) localStorage.setItem('sloti_trial_start',String(Date.now()));
+const saveCfg=()=>{if(!CLIENT)jset('sloti_config',config)};
+const saveBk=()=>jset('sloti_bookings',bookings);
+const toast=m=>{const e=$('toast');e.textContent=m;e.classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add('hidden'),2600)};
+
+/* ---------- Trial & activation ---------- */
+function expectedActivationCode(name){
+  const s=String(name||'').trim().toLowerCase()+ACTIVATION_SALT; let h=5381;
+  for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;
+  return 'SL-'+h.toString(36).toUpperCase().padStart(6,'0').slice(-6);
+}
+const isPro=()=>localStorage.getItem('sloti_pro_active')==='true';
+const daysLeft=()=>Math.max(0,7-Math.floor((Date.now()-Number(localStorage.getItem('sloti_trial_start')))/864e5));
+function openWA(){
+  const m=`Bonjour Sloti, je souhaite activer Sloti Pro pour mon commerce « ${config.name} » (${config.cat}).`;
+  window.open(`https://wa.me/${WA_SLOTI}?text=${encodeURIComponent(m)}`,'_blank');
+}
+function showModal(v){modalOpen=v;renderModal()}
+function tryActivate(){
+  const v=$('actCode').value.trim().toUpperCase();
+  if(v===expectedActivationCode(config.name)){localStorage.setItem('sloti_pro_active','true');modalOpen=false;renderAll()}
+  else $('actErr').textContent=t('bad');
+}
+function renderModal(){
+  $('modal').innerHTML=(modalOpen&&!CLIENT&&!isPro())?`<div class="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50"><div class="card max-w-sm w-full space-y-3">
+  <h2 class="text-xl">${t('ended')}</h2><p class="text-sm text-stone-600">${t('endedTxt')}</p>
+  <button class="btn w-full" onclick="openWA()">${t('upgrade')}</button>
+  <label class="l">${t('code')}</label><input id="actCode" class="inp" placeholder="SL-XXXXXX">
+  <p id="actErr" class="text-sm text-red-600 min-h-[1rem]"></p>
+  <div class="flex gap-2"><button class="btn flex-1" onclick="tryActivate()">${t('activate')}</button><button class="btn2" onclick="showModal(false)">${t('close')}</button></div></div></div>`:'';
+}
+
+/* ---------- Logo ---------- */
+const initials=n=>n.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+function drawLogo(cv){
+  const c=cv.getContext('2d'),s=512,g=c.createLinearGradient(0,0,s,s);
+  g.addColorStop(0,config.colors[0]);g.addColorStop(1,config.colors[1]);
+  c.clearRect(0,0,s,s);c.fillStyle=g;c.beginPath();c.roundRect(0,0,s,s,110);c.fill();
+  c.textAlign='center';c.textBaseline='middle';
+  c.font='190px sans-serif';c.fillText(config.icon,s/2,200);
+  c.fillStyle='#fff';c.font='800 110px "Plus Jakarta Sans",sans-serif';c.fillText(initials(config.name),s/2,390);
+}
+function logoURL(){const cv=document.createElement('canvas');cv.width=cv.height=512;drawLogo(cv);return cv.toDataURL('image/png')}
+function dlLogo(){const a=document.createElement('a');a.href=logoURL();a.download='logo-'+(config.name||'sloti').replace(/\s+/g,'-').toLowerCase()+'.png';a.click()}
+
+/* ---------- Admin actions ---------- */
+function applyPreset(k){config={...mk(k,config.wa)};S={sel:null,qty:{},date:'',time:'',cust:S.cust,phone:S.phone,notes:'',rec:'pickup'};saveCfg();renderAll()}
+function setCfg(k,v){
+  config[k]=(k==='cancel'||k==='dep')?Math.max(0,Number(v)||0):v;
+  if(k==='mode'){S.sel=null;S.qty={};S.time=''}
+  saveCfg();renderClient();const cv=$('logoCv');if(cv)drawLogo(cv);
+}
+function addItem(){
+  const n=$('newName').value.trim(),p=parseFloat($('newPrice').value);
+  if(!n||isNaN(p)||p<0)return;
+  config.items.push({id:uid(),n,p});saveCfg();renderAll();
+}
+function delItem(id){config.items=config.items.filter(i=>i.id!==id);delete S.qty[id];if(S.sel===id)S.sel=null;saveCfg();renderAll()}
+function copyLink(){
+  const url=location.href.split('?')[0].split('#')[0]+'?mode=client&data='+encodeURIComponent(enc(JSON.stringify(config)));
+  (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>toast(t('copied'))).catch(()=>prompt(t('copy'),url));
+}
+function cancelBk(id){bookings=bookings.filter(b=>b.id!==id);saveBk();toast(t('wasCancel'));renderAll()}
+function clearAll(){if(confirm(t('sure'))){bookings=[];saveBk();renderAll()}}
+
+/* ---------- Client actions ---------- */
+const lines=()=>config.mode==='booking'
+  ?config.items.filter(i=>i.id===S.sel).map(i=>({n:i.n,q:1,p:i.p}))
+  :config.items.filter(i=>S.qty[i.id]>0).map(i=>({n:i.n,q:S.qty[i.id],p:i.p}));
+const total=()=>lines().reduce((a,l)=>a+l.p*l.q,0);
+const slotsList=()=>{const a=[];for(let m=540;m<=1140;m+=30)a.push(String(Math.floor(m/60)).padStart(2,'0')+':'+(m%60?'30':'00'));return a};
+const takenSlots=()=>bookings.filter(b=>b.mode==='booking'&&b.date===S.date).map(b=>b.time);
+function qty(id,d){S.qty[id]=Math.max(0,(S.qty[id]||0)+d);renderClient()}
+function submitForm(){
+  const L=lines(),tot=total(),bk=config.mode==='booking';
+  if(!S.cust.trim()||!S.phone.trim()||!L.length||(bk&&(!S.date||!S.time)))return toast(L.length||bk?t('fill'):t('cartEmpty'));
+  const b={id:uid(),ts:Date.now(),mode:config.mode,date:S.date,time:S.time,lines:L,total:tot,cust:S.cust.trim(),phone:S.phone.trim(),notes:S.notes.trim(),rec:S.rec,shop:config.name};
+  bookings.push(b);saveBk();
+  const o={shop:config.name,mode:config.mode,cust:b.cust,phone:b.phone,lines:L.map(l=>`${l.q}× ${l.n} — ${fmt(l.p*l.q)}`).join('\n'),date:b.date,time:b.time,rec:t(S.rec),total:fmt(tot),dep:config.dep,depv:fmt(tot*config.dep/100),h:config.cancel,notes:b.notes};
+  const url=`https://wa.me/${String(config.wa).replace(/\D/g,'')}?text=${encodeURIComponent(T[lang].msg(o))}`;
+  toast(t('done'));S.sel=null;S.qty={};S.time='';S.notes='';renderAll();
+  window.open(url,'_blank');
+}
+
+/* ---------- Rendering ---------- */
+function renderTop(){
+  document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+  $('brand').style.display=CLIENT?'none':'';
+  const sw=(arr,cur0,fn)=>arr.map(([v,l])=>`<button class="btn2 ${v===cur0?'!bg-stone-900 !text-white':''}" onclick="${fn}('${v}')">${l}</button>`).join('');
+  $('langSw').innerHTML=sw([['fr','FR'],['en','EN'],['ar','AR']],lang,'setLang');
+  $('curSw').innerHTML=sw([['MAD','MAD'],['EUR','€'],['USD','$']],cur,'setCur');
+}
+function setLang(v){lang=v;localStorage.setItem('sloti_lang',v);renderAll()}
+function setCur(v){cur=v;localStorage.setItem('sloti_cur',v);renderAll()}
+
+function renderAdmin(){
+  if(CLIENT){$('admin').innerHTML='';return}
+  const d=daysLeft(),pct=Math.round((7-d)/7*100);
+  const banner=isPro()?`<div class="card bg-emerald-50 text-emerald-800 font-bold">✔ ${t('pro')}</div>`
+   :`<div class="card"><div class="flex flex-wrap justify-between items-center gap-2"><div><b>${t('trial')}</b> — ${d} / 7 ${t('left')}</div>
+    <div class="flex gap-2"><button class="btn" onclick="openWA()">${t('upgrade')}</button><button class="btn2" onclick="showModal(true)">${t('haveCode')}</button></div></div>
+    <div class="h-2 bg-stone-200 rounded mt-3"><div class="h-2 rounded bg-stone-900" style="width:${pct}%"></div></div></div>`;
+  const bkList=bookings.length?bookings.slice().reverse().map(b=>`<div class="flex justify-between items-start gap-2 border-b border-stone-100 py-2 text-sm">
+    <div><b>${esc(b.cust)}</b> · ${esc(b.phone)}<br><span class="text-stone-600">${b.lines.map(l=>l.q+'× '+esc(l.n)).join(', ')}</span><br>
+    <span class="text-stone-500">${b.mode==='booking'?b.date+' '+b.time:t(b.rec)} · ${fmt(b.total)}</span></div>
+    <button class="btn2 !text-red-700 shrink-0" onclick="cancelBk('${b.id}')">${t('cancel')}</button></div>`).join(''):`<p class="text-sm text-stone-500">${t('none')}</p>`;
+  $('admin').innerHTML=`${banner}
+  <div class="card"><h2>${t('presets')}</h2><div class="flex flex-wrap gap-2">${Object.keys(P).map(k=>`<button class="btn2 ${config.preset===k?'!bg-stone-900 !text-white':''}" onclick="applyPreset('${k}')">${PNAMES[k]}</button>`).join('')}</div></div>
+  <div class="card"><h2>${t('cfg')}</h2><div class="grid sm:grid-cols-2 gap-x-4">
+   <div><label class="l">${t('name')}</label><input class="inp" value="${esc(config.name)}" onchange="setCfg('name',this.value)"></div>
+   <div><label class="l">${t('cat')}</label><input class="inp" value="${esc(config.cat)}" onchange="setCfg('cat',this.value)"></div>
+   <div><label class="l">${t('addr')}</label><input class="inp" value="${esc(config.addr)}" onchange="setCfg('addr',this.value)"></div>
+   <div><label class="l">${t('wa')}</label><input class="inp" dir="ltr" value="${esc(config.wa)}" onchange="setCfg('wa',this.value)"></div>
+   <div><label class="l">${t('mode')}</label><select class="inp" onchange="setCfg('mode',this.value);renderAll()"><option value="booking" ${config.mode==='booking'?'selected':''}>${t('booking')}</option><option value="order" ${config.mode==='order'?'selected':''}>${t('order')}</option></select></div>
+   <div class="grid grid-cols-2 gap-3"><div><label class="l">${t('cancelH')}</label><input type="number" min="0" class="inp" value="${config.cancel}" onchange="setCfg('cancel',this.value)"></div>
+   <div><label class="l">${t('dep')}</label><input type="number" min="0" max="100" class="inp" value="${config.dep}" onchange="setCfg('dep',this.value)"></div></div></div>
+   <div class="flex items-center gap-4 mt-4"><canvas id="logoCv" width="512" height="512" class="w-20 h-20 rounded-2xl"></canvas>
+   <div><div class="text-sm font-semibold mb-1">${t('logo')}</div><button class="btn2" onclick="dlLogo()">${t('dl')}</button></div></div></div>
+  <div class="card"><h2>${t('items')}</h2>
+   ${config.items.map(i=>`<div class="flex justify-between items-center py-1.5 border-b border-stone-100 text-sm"><span>${esc(i.n)} · <b>${i.p} MAD</b></span><button class="btn2 !py-1" onclick="delItem('${i.id}')">${t('del')}</button></div>`).join('')}
+   <div class="flex gap-2 mt-3"><input id="newName" class="inp" placeholder="${t('itemName')}"><input id="newPrice" type="number" min="0" step="any" class="inp !w-28" placeholder="${t('price')}"><button class="btn" onclick="addItem()">${t('add')}</button></div></div>
+  <div class="card"><button class="btn w-full" onclick="copyLink()">🔗 ${t('copy')}</button></div>
+  <div class="card"><div class="flex justify-between items-center"><h2>${t('list')} (${bookings.length})</h2>${bookings.length?`<button class="btn2 !text-red-700" onclick="clearAll()">${t('clear')}</button>`:''}</div>${bkList}</div>`;
+  drawLogo($('logoCv'));
+}
+
+function renderClient(){
+  const c=config,bk=c.mode==='booking',tot=total(),taken=takenSlots();
+  const g=`linear-gradient(135deg,${c.colors[0]},${c.colors[1]})`;
+  let pick='';
+  if(bk){
+    pick=`<h2>${t('service')}</h2><div class="grid sm:grid-cols-2 gap-2">${c.items.map(i=>`<button class="text-start border rounded-xl p-3 ${S.sel===i.id?'border-stone-900 border-2 bg-stone-50':'border-stone-300'}" onclick="S.sel='${i.id}';renderClient()"><b>${esc(i.n)}</b><br><span class="text-sm text-stone-600">${fmt(i.p)}</span></button>`).join('')}</div>
+    <label class="l">${t('date')}</label><input type="date" class="inp" min="${new Date().toISOString().slice(0,10)}" value="${S.date}" onchange="S.date=this.value;S.time='';renderClient()">
+    ${S.date?`<label class="l">${t('slots')}</label><div class="grid grid-cols-4 sm:grid-cols-6 gap-2">${slotsList().map(s=>`<button class="slot ${S.time===s?'on':''}" ${taken.includes(s)?`disabled title="${t('taken')}"`:''} onclick="S.time='${s}';renderClient()">${s}</button>`).join('')}</div>`:''}`;
+  }else{
+    pick=`<h2>${t('cart')}</h2>${c.items.map(i=>`<div class="flex justify-between items-center py-2 border-b border-stone-100"><div><b>${esc(i.n)}</b><br><span class="text-sm text-stone-600">${fmt(i.p)}</span></div>
+    <div class="flex items-center gap-3"><button class="btn2 !px-3" onclick="qty('${i.id}',-1)">−</button><span class="w-5 text-center font-bold">${S.qty[i.id]||0}</span><button class="btn2 !px-3" onclick="qty('${i.id}',1)">+</button></div></div>`).join('')}
+    <label class="l">${t('reception')}</label><div class="flex gap-2">${['pickup','delivery'].map(r=>`<button class="btn2 flex-1 ${S.rec===r?'!bg-stone-900 !text-white':''}" onclick="S.rec='${r}';renderClient()">${t(r)}</button>`).join('')}</div>`;
+  }
+  $('client').innerHTML=`<div class="rounded-3xl text-white p-6 flex items-center gap-4" style="background:${g}"><img alt="" src="${logoURL()}" class="w-20 h-20 rounded-2xl shadow-lg">
+   <div><h1 class="text-2xl font-extrabold leading-tight">${esc(c.name)}</h1><p class="opacity-95">${esc(c.cat)}</p><p class="text-sm opacity-85">📍 ${esc(c.addr)}</p></div></div>
+  <div class="card">${pick}
+   <label class="l">${t('yourName')}</label><input class="inp" value="${esc(S.cust)}" oninput="S.cust=this.value">
+   <label class="l">${t('phone')}</label><input class="inp" dir="ltr" type="tel" value="${esc(S.phone)}" oninput="S.phone=this.value">
+   <label class="l">${t('notes')}</label><textarea class="inp" rows="2" oninput="S.notes=this.value">${esc(S.notes)}</textarea></div>
+  <div class="card border-2 border-amber-400 bg-amber-50"><h2>🛡 ${t('policy')}</h2>
+   <p class="text-sm">${t('free')} <b>${c.cancel}${t('before')}</b></p>
+   <div class="flex justify-between mt-2"><span>${t('total')}</span><b>${fmt(tot)}</b></div>
+   <div class="flex justify-between"><span>${t('deposit')} (${c.dep}%)</span><b>${fmt(tot*c.dep/100)}</b></div></div>
+  <button class="btn w-full !py-3 text-lg" onclick="submitForm()">${bk?t('bookBtn'):t('orderBtn')} 💬</button>`;
+}
+
+function renderAll(){renderTop();renderAdmin();renderClient();renderModal()}
+renderAll();
+if(!CLIENT&&!isPro()&&daysLeft()===0)showModal(true);
+</script>
+</body>
+</html>
