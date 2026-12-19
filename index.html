@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sloti</title>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#fff7fb;color:#222;text-align:center}
+header{background:#111;color:#fff;padding:35px 20px}
+h1{font-size:42px;margin:0;color:#ff4da6}
+.card{background:#fff;margin:15px auto;padding:20px;border-radius:18px;box-shadow:0 4px 18px #0002;max-width:500px}
+.price{color:#ff4da6;font-size:24px;font-weight:bold}
+button{background:#ff4da6;color:#fff;border:0;padding:14px 22px;border-radius:30px;font-size:17px;margin:8px;cursor:pointer}
+input,select{width:85%;padding:13px;margin:7px;border:1px solid #ddd;border-radius:12px;font-size:16px}
+.star{font-size:38px;color:#ccc;cursor:pointer}
+.star.on{color:#ffb400}
+</style>
+</head>
+<body>
+<header>
+<h1>Sloti ✨</h1>
+<p>Réservez votre rendez-vous facilement</p>
+</header>
+
+<div class="card"><h2>Coupe Femme</h2><p class="price">80 DH</p></div>
+<div class="card"><h2>Coloration</h2><p class="price">250 DH</p></div>
+<div class="card"><h2>Manucure</h2><p class="price">120 DH</p></div>
+
+<div class="card">
+<h2>⭐ Votre avis</h2>
+<span class="star" onclick="rate(1)">★</span><span class="star" onclick="rate(2)">★</span><span class="star" onclick="rate(3)">★</span><span class="star" onclick="rate(4)">★</span><span class="star" onclick="rate(5)">★</span>
+<p id="avis"></p>
+</div>
+
+<div class="card">
+<h2>📅 Réservation</h2>
+<input id="nom" placeholder="Votre nom">
+<select id="service"><option>Coupe Femme</option><option>Coloration</option><option>Manucure</option></select>
+<input id="date" type="date">
+<input id="heure" type="time">
+<br><button onclick="book()">Réserver sur WhatsApp</button>
+</div>
+
+<script>
+function rate(n){
+document.querySelectorAll('.star').forEach((s,i)=>s.classList.toggle('on',i<n));
+document.getElementById('avis').innerText='Merci ! '+n+'/5 ⭐';
+}
+function book(){
+let t=`Bonjour, je suis ${nom.value}. Je veux réserver: ${service.value} le ${date.value} à ${heure.value}`;
+window.open('https://wa.me/212600000000?text='+encodeURIComponent(t));
+}
+</script>
+</body>
+</html>
